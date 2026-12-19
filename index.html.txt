@@ -1,0 +1,220 @@
+﻿<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>केंद्रस्तरीय प्रमाणपत्र जनरेटर</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    body {
+      font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif;
+      margin: 0;
+      background: #f4f6f9;
+      color: #1f2937;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      min-height: 100vh;
+    }
+    .panel {
+      background: #ffffff;
+      padding: 16px;
+      border-right: 1px solid #e5e7eb;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel label {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .panel input, .panel button {
+      padding: 8px 10px;
+      font-size: 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-family: inherit;
+    }
+    .panel button {
+      background: #0f766e;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .panel button.secondary {
+      background: #334155;
+    }
+    .stage-wrap {
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      overflow: auto;
+    }
+    .stage {
+      position: relative;
+      width: 900px;
+      max-width: 100%;
+      aspect-ratio: 1.414 / 1;
+      background: #fff;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+      overflow: hidden;
+    }
+    .stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      user-select: none;
+      pointer-events: none;
+    }
+    .field {
+      position: absolute;
+      cursor: move;
+      user-select: none;
+      padding: 2px 6px;
+      font-size: 22px;
+      font-weight: 700;
+      color: #111827;
+      background: rgba(255, 255, 255, 0.55);
+      border: 1px dashed rgba(15, 118, 110, 0.5);
+      white-space: nowrap;
+    }
+    @media (max-width: 820px) {
+      body { grid-template-columns: 1fr; }
+      .panel { border-right: none; border-bottom: 1px solid #e5e7eb; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="panel">
+    <h3>प्रमाणपत्र जनरेटर</h3>
+    <label>प्रमाणपत्र फोटो
+      <input type="file" id="bgInput" accept="image/*" />
+    </label>
+    <label>विद्यार्थ्याचे नाव
+      <input type="text" id="nameInput" placeholder="उदा. कुमार / कुमारी नाव" />
+    </label>
+    <label>इयत्ता
+      <input type="text" id="classInput" placeholder="उदा. १ ली" />
+    </label>
+    <label>शाळा
+      <input type="text" id="schoolInput" placeholder="उदा. जि.प. प्राथमिक कन्नड शाळा, जाडर बोबलाद" />
+    </label>
+    <label>कला / क्रीडा प्रकार
+      <input type="text" id="eventInput" placeholder="उदा. १०० मी. धावणे" />
+    </label>
+    <label>क्रमांक
+      <input type="text" id="rankInput" placeholder="उदा. प्रथम" />
+    </label>
+    <label>दिनांक
+      <input type="text" id="dateInput" value="19/12/2026" />
+    </label>
+    <button type="button" id="savePosBtn" class="secondary">जागा सेव्ह करा</button>
+    <button type="button" id="downloadBtn">PNG डाउनलोड करा</button>
+  </aside>
+
+  <main class="stage-wrap">
+    <div class="stage" id="stage">
+      <img id="bgImg" alt="प्रमाणपत्र" />
+      <div class="field" data-key="name" style="left:42%; top:58%;">नाव</div>
+      <div class="field" data-key="class" style="left:82%; top:58%;">इयत्ता</div>
+      <div class="field" data-key="school" style="left:16%; top:64%;">शाळा</div>
+      <div class="field" data-key="event" style="left:15%; top:70%;">प्रकार</div>
+      <div class="field" data-key="rank" style="left:72%; top:70%;">क्रमांक</div>
+      <div class="field" data-key="date" style="left:18%; top:82%;">19/12/2026</div>
+    </div>
+  </main>
+
+  <script>
+    const stage = document.getElementById("stage");
+    const bgImg = document.getElementById("bgImg");
+    const map = {
+      name: ["nameInput", "नाव"],
+      class: ["classInput", "इयत्ता"],
+      school: ["schoolInput", "शाळा"],
+      event: ["eventInput", "प्रकार"],
+      rank: ["rankInput", "क्रमांक"],
+      date: ["dateInput", "दिनांक"]
+    };
+
+    const savedPos = JSON.parse(localStorage.getItem("certPosV1") || "{}");
+    document.querySelectorAll(".field").forEach(el => {
+      const k = el.dataset.key;
+      if (savedPos[k]) {
+        el.style.left = savedPos[k].left;
+        el.style.top = savedPos[k].top;
+      }
+      const [inputId, fallback] = map[k];
+      const inp = document.getElementById(inputId);
+      if (inp.value) el.textContent = inp.value;
+      inp.addEventListener("input", () => {
+        el.textContent = inp.value || fallback;
+      });
+
+      let dragging = false, startX = 0, startY = 0, origL = 0, origT = 0;
+      el.addEventListener("pointerdown", e => {
+        dragging = true;
+        el.setPointerCapture(e.pointerId);
+        const r = stage.getBoundingClientRect();
+        startX = e.clientX; startY = e.clientY;
+        origL = el.offsetLeft; origT = el.offsetTop;
+        el.dataset.rW = r.width; el.dataset.rH = r.height;
+      });
+      el.addEventListener("pointermove", e => {
+        if (!dragging) return;
+        const rW = Number(el.dataset.rW), rH = Number(el.dataset.rH);
+        const nl = Math.max(0, Math.min(rW - el.offsetWidth, origL + (e.clientX - startX)));
+        const nt = Math.max(0, Math.min(rH - el.offsetHeight, origT + (e.clientY - startY)));
+        el.style.left = ((nl / rW) * 100).toFixed(2) + "%";
+        el.style.top = ((nt / rH) * 100).toFixed(2) + "%";
+      });
+      el.addEventListener("pointerup", () => { dragging = false; });
+    });
+
+    document.getElementById("bgInput").addEventListener("change", e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { bgImg.src = reader.result; };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("savePosBtn").addEventListener("click", () => {
+      const out = {};
+      document.querySelectorAll(".field").forEach(el => {
+        out[el.dataset.key] = { left: el.style.left, top: el.style.top };
+      });
+      localStorage.setItem("certPosV1", JSON.stringify(out));
+      alert("मजकुराची जागा सेव्ह झाली.");
+    });
+
+    document.getElementById("downloadBtn").addEventListener("click", () => {
+      if (!bgImg.src) return alert("आधी प्रमाणपत्राचा फोटो निवडा.");
+      const canvas = document.createElement("canvas");
+      canvas.width = bgImg.naturalWidth || 1600;
+      canvas.height = bgImg.naturalHeight || 1131;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+
+      const scale = canvas.width / 900;
+      document.querySelectorAll(".field").forEach(el => {
+        const x = (parseFloat(el.style.left) / 100) * canvas.width;
+        const y = (parseFloat(el.style.top) / 100) * canvas.height;
+        ctx.font = `700 ${Math.round(22 * scale)}px "Noto Sans Devanagari", "Nirmala UI", sans-serif`;
+        ctx.fillStyle = "#111827";
+        ctx.textBaseline = "top";
+        ctx.fillText(el.textContent, x + 6 * scale, y + 2 * scale);
+      });
+
+      const a = document.createElement("a");
+      a.download = (document.getElementById("nameInput").value || "certificate") + ".png";
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+    });
+  </script>
+</body>
+</html>

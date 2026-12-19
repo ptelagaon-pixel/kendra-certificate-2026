@@ -1,0 +1,8 @@
+{
+  "name": "केंद्रस्तरीय प्रमाणपत्र जनरेटर",
+  "short_name": "प्रमाणपत्र",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0f766e"
+}
